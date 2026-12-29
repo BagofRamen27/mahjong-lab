@@ -7,8 +7,8 @@
     mahjongbench/
       tiles.py         # tile types, physical IDs, seeded shuffle   (done)
       state.py         # state records, wall break, deal, flowers   (done)
-      engine.py        # legal actions, turns, claims, transitions  (done, no wins)
-      hands.py         # winning hand validator                     (M3)
+      engine.py        # legal actions, turns, claims, transitions  (done)
+      hands.py         # winning hand validator                     (done)
       observation.py   # safe player-visible view                   (M4)
       agents.py        # seeded random legal-action agent           (M4)
       simulation.py    # hand runner, export, replay check          (M4)

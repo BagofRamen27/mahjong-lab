@@ -352,10 +352,10 @@ Future statistical analysis can include win rate, loss rate, draw rate, win type
 
 ### M3 — Hand completion
 
-- [ ] Implement winning hand validator.
-- [ ] Implement self-draw and discard wins.
-- [ ] Implement final discard and drawn hand.
-- [ ] Pass all completion tests.
+- [x] Implement winning hand validator.
+- [x] Implement self-draw and discard wins.
+- [x] Implement final discard and drawn hand.
+- [x] Pass all completion tests.
 
 ### M4 — Simulation and verification
 

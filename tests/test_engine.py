@@ -4,12 +4,18 @@ from itertools import permutations
 import pytest
 
 from mahjongbench.engine import IllegalAction, apply_action, legal_actions, pending_seats
-from mahjongbench.state import Action, ActionKind, Discard, GameState, MeldKind, Phase, Player, start_hand
-from mahjongbench.tiles import ALL_TILES, seeded_rng
+from mahjongbench.hands import is_winning
+from mahjongbench.state import ActionKind, Discard, GameState, MeldKind, Outcome, Phase, Player, Result, start_hand
+from mahjongbench.tiles import ALL_TILES, Suit, seeded_rng
 
-DISCARD, PUNG, CHOW, PASS = (
-    ActionKind.DISCARD, ActionKind.CLAIM_PUNG, ActionKind.CLAIM_CHOW, ActionKind.PASS,
+DISCARD, PUNG, CHOW, WIN, PASS = (
+    ActionKind.DISCARD, ActionKind.CLAIM_PUNG, ActionKind.CLAIM_CHOW, ActionKind.WIN,
+    ActionKind.PASS,
 )
+# Thirteen tiles that win on E, and on 5m as a pair or a chow.
+WAIT_E = "1m 1m 1m 2m 3m 4m 7m 8m 9m W W W E"
+WAIT_5M_PAIR = "1m 1m 1m 7m 8m 9m W W W N N N 5m"
+WAIT_5M_CHOW = "4m 6m S S S RD RD RD GD GD GD WD WD"
 
 
 def table(hands, front="", back="", drained=False):
@@ -33,7 +39,11 @@ def table(hands, front="", back="", drained=False):
     front, back = take(front), take(back)
     flowers = [t for t in pool if t.type.is_flower]
     pool = [t for t in pool if not t.type.is_flower]
-    padding = [t for t in pool if str(t)[1:] in ("p", "s")]
+    # Spread the padding out so that it never leaves a hand close to winning.
+    padding = sorted(
+        (t for t in pool if t.type.suit in (Suit.DOTS, Suit.BAMBOO)),
+        key=lambda t: (t.id % 4, t.type.rank % 3, t),
+    )
     for seat, hand in enumerate(held):
         while len(hand) < (14 if seat == 0 else 13):
             pool.remove(padding[0])
@@ -179,7 +189,7 @@ def test_last_discard_cannot_be_melded_and_ends_the_hand():
     s = act(table({0: "E", 2: "W W", 3: "W"}, front="W", drained=True), 0, DISCARD, "E")
     assert s.wall == () and s.active_seat == 1
     s = act(s, 1, DISCARD, "W")
-    assert s.phase is Phase.END
+    assert s.phase is Phase.END and s.result == Result(Outcome.DRAW)
     assert all(p.hand_size == 13 for p in s.players)
 
 
@@ -191,8 +201,102 @@ def test_second_to_last_discard_can_be_melded():
 
 def test_flower_without_replacement_ends_the_hand():
     s = act(table({0: "E"}, front="F8", drained=True), 0, DISCARD, "E")
-    assert s.phase is Phase.END
+    assert s.phase is Phase.END and s.result == Result(Outcome.DRAW)
     assert [str(t) for t in s.players[1].flowers] == ["F8"]
+
+
+def won(state, outcome, winner, tile, discarder=None):
+    """Check the result, and that nobody can act any more."""
+    r = state.result
+    assert state.phase is Phase.END
+    assert (r.outcome, r.winner, r.discarder) == (outcome, winner, discarder)
+    assert (None if r.winning_tile is None else str(r.winning_tile)) == tile
+    assert [p.hand_size for p in state.players] == [14 if s == winner else 13 for s in range(4)]
+    assert pending_seats(state) == ()
+    return True
+
+
+def test_dealer_can_win_on_the_opening_hand():
+    s = replace(table({0: WAIT_E + " E"}), phase=Phase.OPENING_TURN)
+    assert kinds(s, 0)[0] is WIN
+    assert won(act(s, 0, WIN), Outcome.WIN_SELF_DRAW, 0, None)
+
+
+def test_self_draw_win():
+    s = act(table({0: "S", 1: WAIT_E}, front="E"), 0, DISCARD, "S")
+    assert won(act(s, 1, WIN), Outcome.WIN_SELF_DRAW, 1, "E")
+
+
+def test_self_draw_win_on_a_flower_replacement():
+    s = act(table({0: "S", 1: WAIT_E}, front="F1", back="N E"), 0, DISCARD, "S")
+    assert won(act(s, 1, WIN), Outcome.WIN_SELF_DRAW, 1, "E")
+
+
+def test_a_win_can_be_declined():
+    s = act(table({0: "S", 1: WAIT_E}, front="E"), 0, DISCARD, "S")
+    assert act(s, 1, DISCARD, "E").result is None
+
+
+@pytest.mark.parametrize("seat", [1, 2, 3])
+def test_any_other_seat_can_win_on_a_discard(seat):
+    s = act(table({0: "E", seat: WAIT_E}), 0, DISCARD, "E")
+    s = act(s, seat, WIN)
+    assert won(s, Outcome.WIN_DISCARD, seat, "E", discarder=0)
+    assert s.discards == () and s.result.winning_tile in s.players[seat].concealed
+
+
+def test_win_beats_pung_and_chow():
+    s = act(table({0: "5m", 1: "4m 6m", 2: "5m 5m", 3: WAIT_5M_PAIR}), 0, DISCARD, "5m")
+    # The winner answers last, which must not matter.
+    s = act(act(act(s, 1, CHOW, "4m 6m"), 2, PUNG, "5m 5m"), 3, WIN)
+    assert won(s, Outcome.WIN_DISCARD, 3, "5m", discarder=0)
+    assert not any(p.melds for p in s.players)
+
+
+def test_nearest_winner_in_turn_order_gets_the_discard():
+    hands = {0: "5m", 1: WAIT_5M_CHOW, 3: WAIT_5M_PAIR}
+    s = act(table(hands), 0, DISCARD, "5m")
+    for order in ((1, 3), (3, 1)):
+        t = s
+        for seat in order:
+            t = act(t, seat, WIN)
+        assert won(t, Outcome.WIN_DISCARD, 1, "5m", discarder=0)
+    assert won(act(act(s, 1, PASS), 3, WIN), Outcome.WIN_DISCARD, 3, "5m", discarder=0)
+
+
+def test_priority_counts_from_the_discarder():
+    # Seat 0's tile is unclaimed and seat 1 discards 5m: seat 3 now comes before seat 0.
+    hands = {0: "S " + WAIT_5M_CHOW.replace("S S S", "2m 2m 2m"), 3: WAIT_5M_PAIR}
+    s = act(act(table(hands, front="5m"), 0, DISCARD, "S"), 1, DISCARD, "5m")
+    s = act(act(s, 0, WIN), 3, WIN)
+    assert won(s, Outcome.WIN_DISCARD, 3, "5m", discarder=1)
+
+
+def test_win_with_exposed_melds():
+    hand = "E E 1m 2m 3m 7m 8m 9m W W W N S"
+    s = act(table({0: "E", 2: hand}, front="N"), 0, DISCARD, "E")
+    s = act(act(s, 2, PUNG, "E E"), 2, DISCARD, "S")
+    s = act(act(s, 3, DISCARD, "N"), 2, WIN)
+    assert won(s, Outcome.WIN_DISCARD, 2, "N", discarder=3)
+
+
+def test_no_win_straight_after_a_meld():
+    # Seat 1 could have won on this 5m but chows instead, so it must discard.
+    s = act(table({0: "5m", 1: WAIT_5M_CHOW}), 0, DISCARD, "5m")
+    s = act(s, 1, CHOW, "4m 6m")
+    assert set(kinds(s, 1)) == {DISCARD}
+
+
+def test_last_tile_can_win_by_self_draw_or_discard():
+    s = act(table({0: "S", 1: WAIT_E}, front="E", drained=True), 0, DISCARD, "S")
+    assert s.wall == ()
+    assert won(act(s, 1, WIN), Outcome.WIN_SELF_DRAW, 1, "E")
+
+    s = act(table({0: "S", 2: WAIT_E, 3: "E E"}, front="E", drained=True), 0, DISCARD, "S")
+    s = act(s, 1, DISCARD, "E")
+    assert pending_seats(s) == (2,) and kinds(s, 2) == [WIN, PASS]  # no pung for seat 3
+    assert won(act(s, 2, WIN), Outcome.WIN_DISCARD, 2, "E", discarder=1)
+    assert act(s, 2, PASS).result == Result(Outcome.DRAW)
 
 
 def test_illegal_actions_are_rejected():
@@ -209,6 +313,7 @@ def test_illegal_actions_are_rejected():
         replace(good, tiles=None),
         replace(good, kind=PASS, tiles=()),
         replace(good, kind=PUNG),
+        replace(good, kind=WIN, tiles=()),
         "discard",
         None,
     ):
@@ -224,29 +329,57 @@ def test_seat_cannot_answer_twice():
         apply_action(s, answer)
 
 
-def play_randomly(seed):
+def pick_random(rng, state, actions):
+    return rng.choice(actions)
+
+
+def pick_eager(rng, state, actions):
+    """Win when possible, otherwise drop the least connected tile, so that wins happen."""
+    if actions[0].kind is WIN:
+        return actions[0]
+    if actions[0].kind is not DISCARD:
+        return rng.choice(actions)
+    hand = [t.type for t in state.players[actions[0].seat].concealed]
+
+    def links(action):
+        t = action.tiles[0].type
+        near = 0 if t.suit in (Suit.WIND, Suit.DRAGON) else 2
+        return sum(o.suit is t.suit and abs(o.rank - t.rank) <= near for o in hand)
+
+    return min(actions, key=links)
+
+
+def play(seed, pick):
     rng = seeded_rng(seed, "test")
     state, actions = start_hand(seed), []
     while pending := pending_seats(state):
-        action = rng.choice(legal_actions(state, rng.choice(pending)))
+        action = pick(rng, state, legal_actions(state, rng.choice(pending)))
         actions.append(action)
         assert len(actions) < 1000
         state = apply_action(state, action)
     return state, actions
 
 
-def test_random_hands_reach_the_end_and_replay():
-    melds = set()
-    for seed in range(200):
-        end, actions = play_randomly(seed)
-        assert end.phase is Phase.END and end.wall == ()
+@pytest.mark.parametrize("pick", [pick_random, pick_eager])
+def test_simulated_hands_end_and_replay(pick):
+    outcomes, melds = set(), set()
+    for seed in range(100):
+        end, actions = play(seed, pick)
+        assert end.phase is Phase.END
+        r = end.result
+        outcomes.add(r.outcome)
         melds |= {m.kind for p in end.players for m in p.melds}
+        if r.outcome is Outcome.DRAW:
+            assert end.wall == ()
+        else:
+            assert is_winning(end.players[r.winner].concealed, len(end.players[r.winner].melds))
         state = start_hand(seed)
         for action in actions:
             state = apply_action(state, action)
         assert state == end
-        for seat in range(4):
-            assert legal_actions(end, seat) == ()
+        assert pending_seats(end) == ()
         with pytest.raises(IllegalAction):
             apply_action(end, actions[-1])
     assert melds == set(MeldKind)
+    if pick is pick_eager:
+        assert outcomes == set(Outcome)

@@ -1,14 +1,13 @@
-"""Legal actions and transitions: discards, draws and discard claims.
-
-Winning is not supported yet (milestone M3), so every hand currently ends as a draw.
-"""
+"""Legal actions and transitions: discards, draws, claims and the end of a hand."""
 
 from __future__ import annotations
 
 from dataclasses import replace
 
+from .hands import is_winning
 from .state import (
-    Action, ActionKind, Discard, GameState, Meld, MeldKind, Phase, replace_flower,
+    Action, ActionKind, Discard, GameState, Meld, MeldKind, Outcome, Phase, Result,
+    replace_flower,
 )
 from .tiles import Suit, Tile
 
@@ -26,11 +25,17 @@ def legal_actions(state: GameState, seat: int) -> tuple[Action, ...]:
     if type(seat) is not int or seat not in range(4):
         return ()
     if state.phase in (Phase.OPENING_TURN, Phase.DISCARD) and seat == state.active_seat:
-        first_copies = {t.type: t for t in reversed(state.players[seat].concealed)}
-        return tuple(
+        player = state.players[seat]
+        first_copies = {t.type: t for t in reversed(player.concealed)}
+        discards = tuple(
             Action(state.decision, seat, ActionKind.DISCARD, (t,))
             for t in sorted(first_copies.values())
         )
+        # A claimant must discard after a meld, so winning needs a drawn tile.
+        may_win = state.phase is Phase.OPENING_TURN or state.drawn is not None
+        if may_win and is_winning(player.concealed, len(player.melds)):
+            return (Action(state.decision, seat, ActionKind.WIN), *discards)
+        return discards
     if state.phase is Phase.CLAIM_WINDOW and all(r.seat != seat for r in state.responses):
         claims = _claims(state, seat)
         if claims:
@@ -47,6 +52,8 @@ def apply_action(state: GameState, action: Action) -> GameState:
     """Apply one legal action, then every automatic step up to the next decision."""
     if not isinstance(action, Action) or action not in legal_actions(state, action.seat):
         raise IllegalAction(f"illegal action in decision {state.decision}: {action!r}")
+    if action.kind is ActionKind.WIN and state.phase is not Phase.CLAIM_WINDOW:
+        return _end(state, Result(Outcome.WIN_SELF_DRAW, action.seat, state.drawn))
     if action.kind is ActionKind.DISCARD:
         state = _discard(state, action)
     else:
@@ -58,15 +65,20 @@ def apply_action(state: GameState, action: Action) -> GameState:
 
 def _claims(state: GameState, seat: int) -> tuple[Action, ...]:
     discard = state.discards[-1]
-    # An empty wall means this is the last discard, which cannot be melded.
-    if seat == discard.seat or not state.wall:
+    if seat == discard.seat:
         return ()
+    player = state.players[seat]
+    claims = []
+    if is_winning((*player.concealed, discard.tile), len(player.melds)):
+        claims.append(Action(state.decision, seat, ActionKind.WIN))
+    # An empty wall means this is the last discard, which can only be claimed to win.
+    if not state.wall:
+        return tuple(claims)
     held: dict[tuple[Suit, int], list[Tile]] = {}
-    for t in state.players[seat].concealed:
+    for t in player.concealed:
         held.setdefault((t.type.suit, t.type.rank), []).append(t)
 
     suit, rank = discard.tile.type.suit, discard.tile.type.rank
-    claims = []
     same = held.get((suit, rank), [])
     if len(same) >= 2:
         claims.append(Action(state.decision, seat, ActionKind.CLAIM_PUNG, tuple(same[:2])))
@@ -90,10 +102,25 @@ def _discard(state: GameState, action: Action) -> GameState:
         discards=(*state.discards, Discard(action.seat, tile)),
         phase=Phase.CLAIM_WINDOW,
         decision=state.decision + 1,
+        drawn=None,
     )
 
 
 def _close_claim_window(state: GameState) -> GameState:
+    discard = state.discards[-1]
+    winners = [r.seat for r in state.responses if r.kind is ActionKind.WIN]
+    if winners:
+        winner = min(winners, key=lambda seat: (seat - discard.seat) % 4)
+        player = state.players[winner]
+        player = replace(player, concealed=tuple(sorted((*player.concealed, discard.tile))))
+        return replace(
+            state,
+            players=state.with_player(winner, player),
+            discards=state.discards[:-1],
+            phase=Phase.END,
+            responses=(),
+            result=Result(Outcome.WIN_DISCARD, winner, discard.tile, discard.seat),
+        )
     # Only one seat can hold the pair for a pung, and only the next seat can chow.
     for kind in (ActionKind.CLAIM_PUNG, ActionKind.CLAIM_CHOW):
         for response in state.responses:
@@ -127,26 +154,34 @@ def _meld(state: GameState, claim: Action) -> GameState:
     )
 
 
+def _end(state: GameState, result: Result) -> GameState:
+    return replace(state, phase=Phase.END, responses=(), drawn=None, result=result)
+
+
 def _draw(state: GameState) -> GameState:
     """The next seat draws from the live end and replaces flowers, or the hand ends."""
     if not state.wall:
-        return replace(state, phase=Phase.END, responses=())
+        return _end(state, Result(Outcome.DRAW))
     seat = (state.active_seat + 1) % 4
-    player = state.players[seat]
+    before = state.players[seat]
     drawn, wall = state.wall[0], state.wall[1:]
-    player = replace(player, concealed=tuple(sorted((*player.concealed, drawn))))
+    player = replace(before, concealed=tuple(sorted((*before.concealed, drawn))))
     taken = state.flower_count
     while any(t.type.is_flower for t in player.concealed):
         player, wall = replace_flower(player, wall, taken)
         taken += 1
-    # Owner-approved: a flower with no replacement left ends the hand as a draw.
-    phase = Phase.DISCARD if player.hand_size == 14 else Phase.END
+    new = [t for t in player.concealed if t not in before.concealed]
     return replace(
         state,
         wall=wall,
         players=state.with_player(seat, player),
         active_seat=seat,
-        phase=phase,
         decision=state.decision + 1,
         responses=(),
+        # Owner-approved: a flower with no replacement left ends the hand as a draw.
+        **(
+            {"phase": Phase.DISCARD, "drawn": new[0]}
+            if new
+            else {"phase": Phase.END, "result": Result(Outcome.DRAW)}
+        ),
     )

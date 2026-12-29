@@ -75,7 +75,27 @@ class Discard:
     tile: Tile
 
 
+class Outcome(Enum):
+    WIN_SELF_DRAW = "win_self_draw"
+    WIN_DISCARD = "win_discard"
+    DRAW = "draw"
+
+
+@dataclass(frozen=True)
+class Result:
+    """How a hand ended.
+
+    A dealer who wins on the opening 14 tiles has a self-draw win with no winning tile.
+    """
+
+    outcome: Outcome
+    winner: int | None = None
+    winning_tile: Tile | None = None
+    discarder: int | None = None
+
+
 class ActionKind(Enum):
+    WIN = "win"
     DISCARD = "discard"
     CLAIM_PUNG = "claim_pung"
     CLAIM_CHOW = "claim_chow"
@@ -99,6 +119,8 @@ class GameState:
     Seats run counterclockwise: seat + 1 plays after seat. `wall` starts at the live end.
     `discards` holds unclaimed discards, oldest first; a claimed tile moves to its meld.
     `active_seat` is the player to discard or, in a claim window, the discarder.
+    A tile won from a discard joins the winner's concealed tiles.
+    `drawn` is the tile the active seat just drew, or None after a meld.
     `decision` numbers each discard turn and claim window, so late actions are rejected.
     It does not change as claim `responses` come in, which would reveal them.
     """
@@ -112,6 +134,8 @@ class GameState:
     discards: tuple[Discard, ...] = ()
     decision: int = 0
     responses: tuple[Action, ...] = ()
+    drawn: Tile | None = None
+    result: Result | None = None
 
     def __post_init__(self) -> None:
         if len(self.players) != 4:
@@ -128,8 +152,18 @@ class GameState:
         elif self.responses:
             raise ValueError("claim responses outside a claim window")
 
+        if (self.phase is Phase.END) != (self.result is not None):
+            raise ValueError("a hand has a result exactly when it has ended")
+        if self.drawn is not None and (
+            self.phase is not Phase.DISCARD
+            or self.drawn not in self.players[self.active_seat].concealed
+        ):
+            raise ValueError("the drawn tile must be in the active seat's hand")
+
         if self.phase in (Phase.SETUP, Phase.OPENING_TURN):
             holder = self.dealer  # the seat with a 14th tile
+        elif self.result is not None:
+            holder = self.result.winner
         else:
             holder = self.active_seat if self.phase is Phase.DISCARD else None
         tiles = [*self.wall, *(d.tile for d in self.discards)]

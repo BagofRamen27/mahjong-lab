@@ -27,6 +27,12 @@ The guide does not settle these.
 - **Flower with no replacement left:** the flower is exposed and the hand ends as a `DRAW`.
 - **Discard after a meld:** any concealed tile is allowed, including the same type as the claimed tile.
 
+## Readings of the specification
+
+- A player who claims a pung or chow must discard, and cannot declare a win on that turn, even if the hand is complete. To win with that tile, claim it as a win.
+- A dealer who wins on the opening hand has a self-draw win with no winning tile, because nothing was drawn.
+- Declaring a win is always optional.
+
 ## Open questions
 
 None known. Ask the project owner before settling a new one.
