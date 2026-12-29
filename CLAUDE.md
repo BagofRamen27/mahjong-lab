@@ -18,7 +18,9 @@ The ruleset is `MAHJONG_GENERAL_BASIC`. Do not import rules from MCR, Riichi, or
 
 Follow milestones M1-M4 in `MAHJONG_GENERAL_BASIC.md`. Kongs, scoring, special hands and match-level play are out of scope.
 
-Do NOT build a web UI, model-specific prompts, LLM adapters, paid API integrations, tournament website, or deployment infrastructure in this phase. Do not need any API keys.
+The one web page is `web/`, a playable game against the baseline bots, which the owner asked for on 2026-12-29. Its rules in `web/engine.js` are a copy: change the Python engine first, then the copy, and keep `tests/test_web_parity.py` passing.
+
+Do NOT build model-specific prompts, LLM adapters, paid API integrations, tournament website, or deployment infrastructure in this phase. Do not need any API keys.
 
 ## Technical standards
 

@@ -13,6 +13,16 @@ python -m pip install -e ".[dev]"
 python -m pytest
 ```
 
+## Play in a browser
+
+`web/` is a playable game against three `heuristic` bots. Serve it locally, then open http://localhost:8000:
+
+```bash
+python -m http.server --directory web
+```
+
+`web/engine.js` is a JavaScript copy of the rules. The Python engine stays the authority: `tests/test_web_parity.py` replays Python hands through the copy and compares every state, legal action and bot choice. That test needs Node.js and is skipped without it.
+
 ## Simulate
 
 Play 1,000 hands. `--seed` is the first hand's seed, and each later hand uses the next number. The output directory must not exist yet.

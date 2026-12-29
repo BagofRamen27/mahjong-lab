@@ -13,6 +13,9 @@
       agents.py        # random and heuristic baseline agents       (done)
       simulation.py    # hand runner, export, replay check          (done)
       cli.py           # command line                               (done)
+    web/
+      index.html       # playable game against three heuristic bots (done)
+      engine.js        # browser copy of the rules, checked against Python (done)
 
 ## Requirements kept from the original plan
 
