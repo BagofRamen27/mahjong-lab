@@ -3,7 +3,7 @@ from collections import Counter
 
 import pytest
 
-from mahjongbench.tiles import ALL_TILES, TILE_TYPES, Suit, Tile, seeded_rng, shuffled_wall
+from mahjongbench.tiles import ALL_TILES, TILE_TYPES, Suit, Tile, seeded_rng, shuffled_tiles
 
 
 def test_inventory():
@@ -28,21 +28,21 @@ def test_invalid_tile_id(bad):
         Tile(bad)
 
 
-def test_wall_is_a_seeded_permutation():
-    assert shuffled_wall(42) == shuffled_wall(42) != shuffled_wall(43)
-    assert sorted(shuffled_wall(42)) == list(ALL_TILES)
+def test_shuffle_is_a_seeded_permutation():
+    assert shuffled_tiles(42) == shuffled_tiles(42) != shuffled_tiles(43)
+    assert sorted(shuffled_tiles(42)) == list(ALL_TILES)
 
 
-def test_wall_golden():
-    # Recorded seeds must keep reproducing the same wall across Python versions.
-    assert [t.id for t in shuffled_wall(42)[:8]] == [91, 54, 67, 106, 69, 30, 0, 136]
+def test_shuffle_golden():
+    # Recorded seeds must keep reproducing the same shuffle across Python versions.
+    assert [t.id for t in shuffled_tiles(42)[:8]] == [117, 131, 17, 40, 104, 30, 61, 126]
 
 
 def test_streams_are_independent():
-    assert seeded_rng(1, "wall").random() != seeded_rng(1, "bot:0").random()
+    assert seeded_rng(1, "tiles").random() != seeded_rng(1, "bot:0").random()
 
 
 @pytest.mark.parametrize("bad", [None, "1", 1.0, True])
 def test_seed_must_be_explicit_int(bad):
     with pytest.raises(TypeError):
-        shuffled_wall(bad)
+        shuffled_tiles(bad)

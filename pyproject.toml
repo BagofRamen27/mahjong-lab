@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "mahjongbench"
 version = "0.1.0"
-description = "Chinese Official Mahjong (MCR) simulation engine. Development prototype."
+description = "Basic four-player Mahjong simulation engine. In development."
 readme = "README.md"
 requires-python = ">=3.11"
 

@@ -1,8 +1,8 @@
 # MahjongBench
 
-An experimental platform for comparing AI models through four-player Chinese Official Mahjong (MCR). Virtual points only.
+An experimental platform for comparing AI models through four-player Mahjong, using the [basic general rules](MAHJONG_GENERAL_BASIC.md). No scoring, betting or kongs.
 
-**Status: development prototype, not MCR-compliant.** It can build and deal a seeded hand and replace the initial flowers. There is no play, scoring, bots or command line yet. See [ENGINE_PLAN.md](ENGINE_PLAN.md).
+**Status: in development.** Milestone M1 is done: it sets up a seeded hand, with a random dealer, dice, wall break, deal and flower replacement. Play, winning hands, bots and a command line are not built yet.
 
 ## Develop
 
@@ -18,16 +18,12 @@ python -m pytest
 ```python
 from mahjongbench.state import start_hand
 
-state = start_hand(seed=42, dealer=0)
-print(*state.players[0].concealed)
+state = start_hand(seed=42)
+print(state.dealer, state.dice)
+print(*state.players[state.dealer].concealed)
 ```
 
-- `mahjongbench/tiles.py`: 42 tile types, 144 physical tiles, seeded wall and random streams.
-- `mahjongbench/state.py`: melds, players, game state, deal and initial flowers. Every state checks tile conservation when it is built.
+- `mahjongbench/tiles.py`: 42 tile types, 144 physical tiles, seeded shuffle and random streams.
+- `mahjongbench/state.py`: melds, players, game state and hand setup. Every state checks tile conservation and hand sizes when it is built.
 
-## Assumptions
-
-- The wall is a uniform seeded shuffle of 144 tiles. There are no dice, wall building or wall break. Normal draws come from the front and replacements from the back, one tile at a time, ignoring the two-tile stacks of a physical wall.
-
-- Rules come from the 2006 MCR rulebook, because no 2021 text has been obtained. [MAHJONG_RULES.md](MAHJONG_RULES.md) lists the sources, confirmed rules and open questions.
-- Each seat clears all its initial flowers, including replacements that are flowers, before the next seat. The rulebook gives the seat order but does not state this outright.
+See [MAHJONG_RULES.md](MAHJONG_RULES.md) for checked rules and approved conventions, and [ENGINE_PLAN.md](ENGINE_PLAN.md) for the architecture.

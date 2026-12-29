@@ -1,49 +1,43 @@
-"""Immutable private engine state, the deal and initial flower replacement.
+"""Immutable private engine state and hand setup, up to the dealer's opening turn.
 
-Everything here is privileged: agents must only ever get a redacted observation.
+Rules: MAHJONG_GENERAL_BASIC.md. Everything here is privileged: agents must only ever
+get a redacted observation.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
-from enum import Enum, IntEnum
+from enum import Enum
 
-from .tiles import ALL_TILES, Suit, Tile, shuffled_wall
+from .tiles import ALL_TILES, Suit, Tile, seeded_rng, shuffled_tiles
 
-
-class Wind(IntEnum):
-    EAST = 0
-    SOUTH = 1
-    WEST = 2
-    NORTH = 3
+RULESET = "MAHJONG_GENERAL_BASIC"
+STACKS_PER_SIDE = 18
 
 
-class HandStatus(Enum):
-    INITIAL_FLOWERS = "initial_flowers"
-    ACTIVE = "active"
-    WON = "won"
-    DRAWN = "drawn"
+class Phase(Enum):
+    SETUP = "setup"
+    OPENING_TURN = "opening_turn"
 
 
 class MeldKind(Enum):
     CHOW = "chow"
     PUNG = "pung"
-    CLAIMED_KONG = "claimed_kong"
-    ADDED_KONG = "added_kong"
-    CONCEALED_KONG = "concealed_kong"
 
 
 @dataclass(frozen=True)
 class Meld:
+    """An exposed group. Melds are only ever formed by claiming a discard."""
+
     kind: MeldKind
     tiles: tuple[Tile, ...]
-    claimed_tile: Tile | None = None
-    claimed_from: int | None = None
+    claimed_tile: Tile
+    claimed_from: int
 
     def __post_init__(self) -> None:
         types = [t.type for t in self.tiles]
-        if len(types) != (3 if self.kind in (MeldKind.CHOW, MeldKind.PUNG) else 4):
-            raise ValueError(f"wrong tile count for {self.kind.value}")
+        if len(set(self.tiles)) != 3 or len(types) != 3:
+            raise ValueError("a meld is three different physical tiles")
         if any(t.is_flower for t in types):
             raise ValueError("flowers cannot be melded")
         if self.kind is MeldKind.CHOW:
@@ -55,12 +49,9 @@ class Meld:
             ):
                 raise ValueError("chow must be three consecutive tiles of one suit")
         elif len(set(types)) != 1:
-            raise ValueError(f"{self.kind.value} must be identical tiles")
-        if self.kind is MeldKind.CONCEALED_KONG:
-            if self.claimed_tile is not None or self.claimed_from is not None:
-                raise ValueError("a concealed kong has no claimed tile")
-        elif self.claimed_tile not in self.tiles or self.claimed_from not in range(4):
-            raise ValueError("an exposed meld needs its claimed tile and source seat")
+            raise ValueError("pung must be identical tiles")
+        if self.claimed_tile not in self.tiles or self.claimed_from not in range(4):
+            raise ValueError("a meld needs its claimed tile and source seat")
 
 
 @dataclass(frozen=True)
@@ -70,13 +61,8 @@ class Player:
     flowers: tuple[Tile, ...] = ()
 
     @property
-    def physical_size(self) -> int:
-        """Tiles held, excluding exposed flowers. Each kong adds one over the effective size."""
-        return len(self.concealed) + sum(len(m.tiles) for m in self.melds)
-
-    @property
-    def effective_size(self) -> int:
-        """Size with every meld, kongs included, counted as three tiles."""
+    def hand_size(self) -> int:
+        """Concealed and melded tiles, not counting exposed flowers."""
         return len(self.concealed) + 3 * len(self.melds)
 
 
@@ -90,15 +76,16 @@ class Discard:
 class GameState:
     """One hand. Construction validates it, so no transition can yield a broken state.
 
+    Seats run counterclockwise: seat + 1 plays after seat. `wall` starts at the live end.
     `discards` holds unclaimed discards, oldest first; a claimed tile moves to its meld.
     """
 
     wall: tuple[Tile, ...]
     players: tuple[Player, ...]
     dealer: int
-    prevailing_wind: Wind
+    dice: tuple[int, int]
     active_seat: int
-    status: HandStatus
+    phase: Phase
     discards: tuple[Discard, ...] = ()
 
     def __post_init__(self) -> None:
@@ -111,24 +98,37 @@ class GameState:
             raise ValueError("seats must be ints in 0..3")
 
         tiles = [*self.wall, *(d.tile for d in self.discards)]
-        for p in self.players:
+        for seat, p in enumerate(self.players):
             tiles += [*p.concealed, *p.flowers, *(t for m in p.melds for t in m.tiles)]
             if any(not t.type.is_flower for t in p.flowers):
                 raise ValueError("only flowers can be exposed as flowers")
+            if self.phase is not Phase.SETUP and any(t.type.is_flower for t in p.concealed):
+                raise ValueError("concealed flowers must be replaced during setup")
+            if p.hand_size != (14 if seat == self.dealer else 13):
+                raise ValueError(f"seat {seat} has an invalid hand size: {p.hand_size}")
         if sorted(tiles) != list(ALL_TILES):
             raise ValueError("tile conservation violated: tiles lost or duplicated")
 
-        sizes = sorted(p.effective_size for p in self.players)
-        if sizes[:3] != [13, 13, 13] or sizes[3] not in (13, 14):
-            raise ValueError(f"invalid effective hand sizes: {sizes}")
 
-    def seat_wind(self, seat: int) -> Wind:
-        return Wind((seat - self.dealer) % 4)
+def break_wall(tiles: tuple[Tile, ...], dealer: int, dice: tuple[int, int]) -> tuple[Tile, ...]:
+    """Return the tiles in draw order from the break.
+
+    `tiles` lists the square wall clockwise from the right-hand end of seat 0's side,
+    each stack top tile first. The dice total picks a side, counting counterclockwise
+    with the dealer as 1, then the number of stacks to skip from that side's right.
+    """
+    if any(type(d) is not int or d not in range(1, 7) for d in dice) or len(dice) != 2:
+        raise ValueError(f"dice must be two ints in 1..6, got {dice!r}")
+    total = sum(dice)
+    side = (dealer + total - 1) % 4
+    # Clockwise, the sides come in the order 0, 3, 2, 1.
+    first_stack = (-side % 4) * STACKS_PER_SIDE + total
+    return tiles[2 * first_stack :] + tiles[: 2 * first_stack]
 
 
-def deal(seed: int, dealer: int = 0, prevailing_wind: Wind = Wind.EAST) -> GameState:
-    """Deal three blocks of four each, then one tile each, then the dealer's 14th."""
-    wall = shuffled_wall(seed)
+def deal(tiles: tuple[Tile, ...], dealer: int, dice: tuple[int, int]) -> GameState:
+    """Break the wall and deal three passes of four each, one each, then the dealer's 14th."""
+    wall = break_wall(tiles, dealer, dice)
     hands: list[list[Tile]] = [[], [], [], []]
     at = 0
     for size in (4, 4, 4, 1):
@@ -140,20 +140,28 @@ def deal(seed: int, dealer: int = 0, prevailing_wind: Wind = Wind.EAST) -> GameS
         wall=wall[at + 1 :],
         players=tuple(Player(tuple(sorted(h))) for h in hands),
         dealer=dealer,
-        prevailing_wind=prevailing_wind,
+        dice=dice,
         active_seat=dealer,
-        status=HandStatus.INITIAL_FLOWERS,
+        phase=Phase.SETUP,
     )
 
 
-def step_initial_flowers(state: GameState) -> GameState:
+def take_replacement(
+    wall: tuple[Tile, ...], already_taken: int
+) -> tuple[Tile, tuple[Tile, ...]]:
+    """Take a tile from the back end: the last stack's top tile, then its bottom one."""
+    at = len(wall) - (2 if already_taken % 2 == 0 and len(wall) > 1 else 1)
+    return wall[at], wall[:at] + wall[at + 1 :]
+
+
+def step_setup(state: GameState) -> GameState:
     """Replace one flower of the active seat, or pass on once that seat has none.
 
-    Seat order is MCR 2006, 3.5.7(6). Clearing replacement flowers before the next seat
-    acts is an assumption; see MAHJONG_RULES.md.
+    Dealer first, each seat clearing every flower before the next: an owner-approved
+    convention, because the guide gives no order.
     """
-    if state.status is not HandStatus.INITIAL_FLOWERS:
-        raise ValueError("initial flower replacement is already finished")
+    if state.phase is not Phase.SETUP:
+        raise ValueError("setup is already finished")
     seat = state.active_seat
     player = state.players[seat]
     flower = next((t for t in player.concealed if t.type.is_flower), None)
@@ -161,23 +169,28 @@ def step_initial_flowers(state: GameState) -> GameState:
         next_seat = (seat + 1) % 4
         done = next_seat == state.dealer
         return replace(
-            state,
-            active_seat=next_seat,
-            status=HandStatus.ACTIVE if done else state.status,
+            state, active_seat=next_seat, phase=Phase.OPENING_TURN if done else state.phase
         )
+    taken, wall = take_replacement(state.wall, sum(len(p.flowers) for p in state.players))
     kept = [t for t in player.concealed if t != flower]
     updated = replace(
         player,
-        concealed=tuple(sorted([*kept, state.wall[-1]])),
+        concealed=tuple(sorted([*kept, taken])),
         flowers=(*player.flowers, flower),
     )
     players = (*state.players[:seat], updated, *state.players[seat + 1 :])
-    return replace(state, wall=state.wall[:-1], players=players)
+    return replace(state, wall=wall, players=players)
 
 
-def start_hand(seed: int, dealer: int = 0, prevailing_wind: Wind = Wind.EAST) -> GameState:
-    """Deal and resolve initial flowers; the dealer is then ready to act on 14 tiles."""
-    state = deal(seed, dealer, prevailing_wind)
-    while state.status is HandStatus.INITIAL_FLOWERS:
-        state = step_initial_flowers(state)
+def finish_setup(state: GameState) -> GameState:
+    while state.phase is Phase.SETUP:
+        state = step_setup(state)
     return state
+
+
+def start_hand(seed: int) -> GameState:
+    """Set up a hand from a seed: shuffle, random dealer, dice, deal and flowers."""
+    rng = seeded_rng(seed, "setup")
+    dealer = rng.randrange(4)
+    dice = (rng.randint(1, 6), rng.randint(1, 6))
+    return finish_setup(deal(shuffled_tiles(seed), dealer, dice))

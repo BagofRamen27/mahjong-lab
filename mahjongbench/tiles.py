@@ -1,4 +1,4 @@
-"""Tile types, physical tiles and the seeded wall."""
+"""Tile types, physical tiles and the seeded shuffle."""
 
 from __future__ import annotations
 
@@ -72,14 +72,13 @@ ALL_TILES: tuple[Tile, ...] = tuple(Tile(i) for i in range(TILE_COUNT))
 
 
 def seeded_rng(seed: int, stream: str) -> random.Random:
-    """Return an independent deterministic stream, e.g. "wall" or "bot:0", for a seed."""
+    """Return an independent deterministic stream, e.g. "tiles" or "bot:0", for a seed."""
     if type(seed) is not int:
         raise TypeError(f"seed must be an int, got {seed!r}")
     return random.Random(f"{stream}:{seed}")
 
 
-def shuffled_wall(seed: int) -> tuple[Tile, ...]:
-    """Normal draws take the first tile; replacement draws take the last."""
-    wall = list(ALL_TILES)
-    seeded_rng(seed, "wall").shuffle(wall)
-    return tuple(wall)
+def shuffled_tiles(seed: int) -> tuple[Tile, ...]:
+    tiles = list(ALL_TILES)
+    seeded_rng(seed, "tiles").shuffle(tiles)
+    return tuple(tiles)
