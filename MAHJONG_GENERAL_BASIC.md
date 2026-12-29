@@ -344,11 +344,11 @@ Future statistical analysis can include win rate, loss rate, draw rate, win type
 
 ### M2 — Turns and claims
 
-- [ ] Implement opening and ordinary turns.
-- [ ] Implement legal action generation.
-- [ ] Implement claim windows, chow, pung, and priority.
-- [ ] Enforce turn transitions and state integrity.
-- [ ] Pass all relevant turn and claim tests.
+- [x] Implement opening and ordinary turns.
+- [x] Implement legal action generation.
+- [x] Implement claim windows, chow, pung, and priority.
+- [x] Enforce turn transitions and state integrity.
+- [x] Pass all relevant turn and claim tests.
 
 ### M3 — Hand completion
 

@@ -1,4 +1,4 @@
-"""Immutable private engine state and hand setup, up to the dealer's opening turn.
+"""Immutable private engine state, and hand setup up to the dealer's opening turn.
 
 Rules: MAHJONG_GENERAL_BASIC.md. Everything here is privileged: agents must only ever
 get a redacted observation.
@@ -18,6 +18,9 @@ STACKS_PER_SIDE = 18
 class Phase(Enum):
     SETUP = "setup"
     OPENING_TURN = "opening_turn"
+    DISCARD = "discard"
+    CLAIM_WINDOW = "claim_window"
+    END = "end"
 
 
 class MeldKind(Enum):
@@ -72,12 +75,32 @@ class Discard:
     tile: Tile
 
 
+class ActionKind(Enum):
+    DISCARD = "discard"
+    CLAIM_PUNG = "claim_pung"
+    CLAIM_CHOW = "claim_chow"
+    PASS = "pass"
+
+
+@dataclass(frozen=True)
+class Action:
+    """One player's choice. `tiles` are the concealed tiles discarded or put into the meld."""
+
+    decision: int
+    seat: int
+    kind: ActionKind
+    tiles: tuple[Tile, ...] = ()
+
+
 @dataclass(frozen=True)
 class GameState:
     """One hand. Construction validates it, so no transition can yield a broken state.
 
     Seats run counterclockwise: seat + 1 plays after seat. `wall` starts at the live end.
     `discards` holds unclaimed discards, oldest first; a claimed tile moves to its meld.
+    `active_seat` is the player to discard or, in a claim window, the discarder.
+    `decision` numbers each discard turn and claim window, so late actions are rejected.
+    It does not change as claim `responses` come in, which would reveal them.
     """
 
     wall: tuple[Tile, ...]
@@ -87,6 +110,8 @@ class GameState:
     active_seat: int
     phase: Phase
     discards: tuple[Discard, ...] = ()
+    decision: int = 0
+    responses: tuple[Action, ...] = ()
 
     def __post_init__(self) -> None:
         if len(self.players) != 4:
@@ -97,6 +122,16 @@ class GameState:
         ):
             raise ValueError("seats must be ints in 0..3")
 
+        if self.phase is Phase.CLAIM_WINDOW:
+            if not self.discards or self.discards[-1].seat != self.active_seat:
+                raise ValueError("a claim window needs the active seat's latest discard")
+        elif self.responses:
+            raise ValueError("claim responses outside a claim window")
+
+        if self.phase in (Phase.SETUP, Phase.OPENING_TURN):
+            holder = self.dealer  # the seat with a 14th tile
+        else:
+            holder = self.active_seat if self.phase is Phase.DISCARD else None
         tiles = [*self.wall, *(d.tile for d in self.discards)]
         for seat, p in enumerate(self.players):
             tiles += [*p.concealed, *p.flowers, *(t for m in p.melds for t in m.tiles)]
@@ -104,10 +139,23 @@ class GameState:
                 raise ValueError("only flowers can be exposed as flowers")
             if self.phase is not Phase.SETUP and any(t.type.is_flower for t in p.concealed):
                 raise ValueError("concealed flowers must be replaced during setup")
-            if p.hand_size != (14 if seat == self.dealer else 13):
+            for m in p.melds:
+                if m.claimed_from == seat or (
+                    m.kind is MeldKind.CHOW and m.claimed_from != (seat - 1) % 4
+                ):
+                    raise ValueError(f"seat {seat} cannot meld from seat {m.claimed_from}")
+            if p.hand_size != (14 if seat == holder else 13):
                 raise ValueError(f"seat {seat} has an invalid hand size: {p.hand_size}")
         if sorted(tiles) != list(ALL_TILES):
             raise ValueError("tile conservation violated: tiles lost or duplicated")
+
+    @property
+    def flower_count(self) -> int:
+        """Exposed flowers, which is also how many replacements have been taken."""
+        return sum(len(p.flowers) for p in self.players)
+
+    def with_player(self, seat: int, player: Player) -> tuple[Player, ...]:
+        return (*self.players[:seat], player, *self.players[seat + 1 :])
 
 
 def break_wall(tiles: tuple[Tile, ...], dealer: int, dice: tuple[int, int]) -> tuple[Tile, ...]:
@@ -154,6 +202,19 @@ def take_replacement(
     return wall[at], wall[:at] + wall[at + 1 :]
 
 
+def replace_flower(
+    player: Player, wall: tuple[Tile, ...], already_taken: int
+) -> tuple[Player, tuple[Tile, ...]]:
+    """Expose one concealed flower and take its replacement, if the wall still has a tile."""
+    flower = next(t for t in player.concealed if t.type.is_flower)
+    concealed = [t for t in player.concealed if t != flower]
+    if wall:
+        taken, wall = take_replacement(wall, already_taken)
+        concealed.append(taken)
+    flowers = (*player.flowers, flower)
+    return replace(player, concealed=tuple(sorted(concealed)), flowers=flowers), wall
+
+
 def step_setup(state: GameState) -> GameState:
     """Replace one flower of the active seat, or pass on once that seat has none.
 
@@ -164,22 +225,14 @@ def step_setup(state: GameState) -> GameState:
         raise ValueError("setup is already finished")
     seat = state.active_seat
     player = state.players[seat]
-    flower = next((t for t in player.concealed if t.type.is_flower), None)
-    if flower is None:
+    if not any(t.type.is_flower for t in player.concealed):
         next_seat = (seat + 1) % 4
         done = next_seat == state.dealer
         return replace(
             state, active_seat=next_seat, phase=Phase.OPENING_TURN if done else state.phase
         )
-    taken, wall = take_replacement(state.wall, sum(len(p.flowers) for p in state.players))
-    kept = [t for t in player.concealed if t != flower]
-    updated = replace(
-        player,
-        concealed=tuple(sorted([*kept, taken])),
-        flowers=(*player.flowers, flower),
-    )
-    players = (*state.players[:seat], updated, *state.players[seat + 1 :])
-    return replace(state, wall=wall, players=players)
+    player, wall = replace_flower(player, state.wall, state.flower_count)
+    return replace(state, wall=wall, players=state.with_player(seat, player))
 
 
 def finish_setup(state: GameState) -> GameState:

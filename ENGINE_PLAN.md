@@ -7,7 +7,7 @@
     mahjongbench/
       tiles.py         # tile types, physical IDs, seeded shuffle   (done)
       state.py         # state records, wall break, deal, flowers   (done)
-      engine.py        # legal actions, turns, claims, transitions  (M2)
+      engine.py        # legal actions, turns, claims, transitions  (done, no wins)
       hands.py         # winning hand validator                     (M3)
       observation.py   # safe player-visible view                   (M4)
       agents.py        # seeded random legal-action agent           (M4)
@@ -17,7 +17,7 @@
 ## Requirements kept from the original plan
 
 - The engine applies each action as a single validated transition. A stale or made-up action is rejected and recorded, and never changes state or gets silently replaced.
-- Actions carry the state revision they answer. Claims are collected without revealing other players' choices.
+- Actions carry the decision number they answer. Claims are collected without revealing other players' choices.
 - Bots get an immutable observation: never the wall order, opponents' tiles, seed, physical tile IDs of hidden tiles, or audit logs. Test this with different hidden states that share the same public state.
 - Wall, setup and bot randomness use separate seeded streams.
 - Structured event logs are enough to replay a hand and verify every state and outcome. Private audit logs stay separate from player-facing exports.
