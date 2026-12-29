@@ -29,10 +29,5 @@ print(*state.players[0].concealed)
 
 - The wall is a uniform seeded shuffle of 144 tiles. There are no dice, wall building or wall break. Normal draws come from the front and replacements from the back, one tile at a time, ignoring the two-tile stacks of a physical wall.
 
-Not yet checked against the MCR-2021 rulebook:
-
-- The deal order: three blocks of four each, one tile each, then the dealer's 14th.
-- Initial flowers: East first, and each seat clears all its flowers, including replacements that are flowers, before the next seat.
-- Replacements coming from the back of the wall.
-
-`MAHJONG_RULES.md`, which CLAUDE.md requires, has not been added to this repository yet.
+- Rules come from the 2006 MCR rulebook, because no 2021 text has been obtained. [MAHJONG_RULES.md](MAHJONG_RULES.md) lists the sources, confirmed rules and open questions.
+- Each seat clears all its initial flowers, including replacements that are flowers, before the next seat. The rulebook gives the seat order but does not state this outright.

@@ -6,7 +6,7 @@ import mahjongbench.state as state_module
 from mahjongbench.state import (
     Discard, HandStatus, Meld, MeldKind, Player, Wind, deal, start_hand, step_initial_flowers,
 )
-from mahjongbench.tiles import ALL_TILES, Tile
+from mahjongbench.tiles import ALL_TILES, Tile, shuffled_wall
 
 
 def tiles(code, count):
@@ -19,6 +19,17 @@ def test_deal_sizes_and_winds(dealer):
     assert [len(s.players[(dealer + i) % 4].concealed) for i in range(4)] == [14, 13, 13, 13]
     assert len(s.wall) == 144 - 53
     assert [s.seat_wind((dealer + i) % 4) for i in range(4)] == list(Wind)
+
+
+def test_deal_order_matches_rulebook():
+    # MCR 2006, 3.5.7(5): the dealer ends with the 1st and 5th remaining tiles.
+    wall, s = shuffled_wall(7), deal(7, dealer=2)
+    assert s.players[2].concealed == tuple(
+        sorted(wall[0:4] + wall[16:20] + wall[32:36] + (wall[48], wall[52]))
+    )
+    assert s.players[3].concealed == tuple(
+        sorted(wall[4:8] + wall[20:24] + wall[36:40] + (wall[49],))
+    )
 
 
 def test_fresh_hands_are_deterministic_and_clean():

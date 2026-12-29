@@ -149,8 +149,8 @@ def deal(seed: int, dealer: int = 0, prevailing_wind: Wind = Wind.EAST) -> GameS
 def step_initial_flowers(state: GameState) -> GameState:
     """Replace one flower of the active seat, or pass on once that seat has none.
 
-    UNVERIFIED against MCR-2021: East goes first and clears every flower, replacements
-    included, before the next seat acts.
+    Seat order is MCR 2006, 3.5.7(6). Clearing replacement flowers before the next seat
+    acts is an assumption; see MAHJONG_RULES.md.
     """
     if state.status is not HandStatus.INITIAL_FLOWERS:
         raise ValueError("initial flower replacement is already finished")

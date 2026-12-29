@@ -54,7 +54,7 @@ Prefer a small standard-library core plus pytest. Keep MCR rules isolated so alt
 ### M0 — Repository setup
 
 - [x] Inspect existing code and configuration.
-- [ ] Confirm supported Python version and the pinned MCR edition. (Python 3.11+ confirmed; MCR edition blocked on MAHJONG_RULES.md.)
+- [ ] Confirm supported Python version and the pinned MCR edition. (Python 3.11+ confirmed; MCR edition open: only the 2006 text has been obtained.)
 - [x] Set up package metadata, tests, local development command, and .gitignore.
 - [x] Document assumptions, including digital wall shuffling versus physical wall/dice procedures.
 - [ ] Identify rulebook sections for unsettled claim, replacement, rotation, and fan interactions before implementing them.
@@ -67,7 +67,7 @@ Gate: the test runner works and the package can be imported.
 - [x] Validate exact multiplicities and serialization.
 - [x] Implement uniformly seeded shuffle, normal-end and replacement-end draws.
 - [x] Represent concealed tiles, melds, flowers, chronological discards, wall counts, winds, active seat and hand status.
-- [ ] Implement deal (East 14, others 13 before initial flower resolution) and ordered initial flower replacements. (Implemented and tested; order not yet verified against MCR-2021.)
+- [x] Implement deal (East 14, others 13 before initial flower resolution) and ordered initial flower replacements. (Implemented and tested; deal and seat order confirmed in the 2006 rulebook, one assumption listed in MAHJONG_RULES.md.)
 - [x] Distinguish physical from effective hand size, including kongs.
 - [x] Add tile-conservation validation at each state transition.
 
