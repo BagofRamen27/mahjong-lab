@@ -9,7 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from enum import Enum
 
-from .tiles import ALL_TILES, Suit, Tile, seeded_rng, shuffled_tiles
+from .tiles import TILE_COUNT, Suit, Tile, seeded_rng, shuffled_tiles
 
 RULESET = "MAHJONG_GENERAL_BASIC"
 STACKS_PER_SIDE = 18
@@ -180,7 +180,7 @@ class GameState:
                     raise ValueError(f"seat {seat} cannot meld from seat {m.claimed_from}")
             if p.hand_size != (14 if seat == holder else 13):
                 raise ValueError(f"seat {seat} has an invalid hand size: {p.hand_size}")
-        if sorted(tiles) != list(ALL_TILES):
+        if sorted(t.id for t in tiles) != list(range(TILE_COUNT)):
             raise ValueError("tile conservation violated: tiles lost or duplicated")
 
     @property

@@ -2,7 +2,7 @@
 
 An experimental platform for comparing AI models through four-player Mahjong, using the [basic general rules](MAHJONG_GENERAL_BASIC.md). No scoring, betting or kongs.
 
-**Status: in development.** Milestones M1 to M3 are done: a seeded hand is set up and played to a self-draw win, a win on a discard, or a draw. Bots, simulation export and a command line are not built yet.
+**Status:** the basic engine, two baseline bots, simulation, export and replay checks are built (milestones M1 to M4). No AI models are connected yet. See [BASELINE.md](BASELINE.md) for results.
 
 ## Develop
 
@@ -13,7 +13,34 @@ python -m pip install -e ".[dev]"
 python -m pytest
 ```
 
-## Use
+## Simulate
+
+Play 1,000 hands. `--seed` is the first hand's seed, and each later hand uses the next number. The output directory must not exist yet.
+
+```bash
+python -m mahjongbench.cli simulate --hands 1000 --seed 2026 --agents heuristic,random,heuristic,random --output runs/example
+```
+
+Replay every hand from its seed and recorded actions, checking each state and the result:
+
+```bash
+python -m mahjongbench.cli replay runs/example/replay.jsonl
+```
+
+Agents are listed for seats 0 to 3:
+
+- `random` picks any legal choice with equal probability, and can even decline a win. This is the default.
+- `heuristic` wins or melds whenever it can, and otherwise discards its least connected tile.
+
+Each run writes:
+
+- `hands.csv`: one row per hand, for analysis.
+- `replay.jsonl`: every action and state fingerprint. **Private:** it reveals hidden tiles, so never show it to an agent.
+- `summary.json`: settings and totals.
+
+Hands are independent: the dealer is random and nothing carries over. Identical options give identical files, except for `duration_ms` in `hands.csv`. Replays only verify on the engine version that recorded them.
+
+## Use from Python
 
 ```python
 from mahjongbench.engine import apply_action, legal_actions, pending_seats
@@ -29,5 +56,8 @@ print(state.result)
 - `mahjongbench/state.py`: melds, players, game state and hand setup. Every state checks tile conservation and hand sizes when it is built.
 - `mahjongbench/hands.py`: checks for four pungs or chows plus a pair.
 - `mahjongbench/engine.py`: legal actions, claims, turn changes and results. An illegal action raises `IllegalAction` and leaves the state unchanged.
+- `mahjongbench/observation.py`: the only view of a hand that an agent gets.
+- `mahjongbench/agents.py`: the baseline bots. An agent receives an `Observation` and returns the index of its choice. Three invalid answers to one decision abort the run; each one is recorded.
+- `mahjongbench/simulation.py` and `mahjongbench/cli.py`: hand runner, export and replay checks.
 
 See [MAHJONG_RULES.md](MAHJONG_RULES.md) for checked rules and approved conventions, and [ENGINE_PLAN.md](ENGINE_PLAN.md) for the architecture.

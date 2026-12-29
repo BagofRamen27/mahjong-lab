@@ -359,12 +359,12 @@ Future statistical analysis can include win rate, loss rate, draw rate, win type
 
 ### M4 — Simulation and verification
 
-- [ ] Implement a baseline legal-action agent.
-- [ ] Run seeded, complete headless simulations.
-- [ ] Check tile conservation and legal state transitions.
-- [ ] Export game and action records.
-- [ ] Document setup, execution, and test commands.
-- [ ] Report all tests, remaining limitations, and unresolved rules.
+- [x] Implement a baseline legal-action agent.
+- [x] Run seeded, complete headless simulations.
+- [x] Check tile conservation and legal state transitions.
+- [x] Export game and action records.
+- [x] Document setup, execution, and test commands.
+- [x] Report all tests, remaining limitations, and unresolved rules.
 
 ### M5 — AI model comparison (later, with approval)
 
