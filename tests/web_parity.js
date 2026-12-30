@@ -28,6 +28,14 @@ function digest(s) {
   return crypto.createHash("sha256").update(dump(fields)).digest("hex").slice(0, 16);
 }
 
+// Sets are marked on neighbours only, in any order, never across suits or honours.
+const ids = (codes) => codes.split(" ").map((c, i) => M.CODES.indexOf(c) * 4 + (i % 4));
+for (const [codes, want] of [
+  ["1m 2m 3m 5p 5p 5p E", "0,3"], ["4s 2s 3s", "0"], ["9m 7m 8m 1p", "0"], ["2m 2m 3m 4m", "1"],
+  ["8m 9m 1p", ""], ["E S W", ""], ["RD GD WD", ""], ["7s 8s E 9s", ""], ["5p 5p", ""],
+])
+  if (M.setsIn(ids(codes)).join() !== want) throw new Error("setsIn: " + codes);
+
 const hands = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
 let states = 0;
 for (const hand of hands) {

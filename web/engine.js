@@ -222,7 +222,21 @@ const Mahjong = (() => {
     return choices.reduce((a, b) => (links(b.tiles[0]) < links(a.tiles[0]) ? b : a));
   }
 
-  return { CODES, typeOf, startHand, legalActions, pendingSeats, applyAction, botChoice };
+  // For display: the positions of neighbouring tiles that form a pung or chow, in any order.
+  function setsIn(ids) {
+    const sets = [];
+    for (let i = 0; i + 2 < ids.length; i++) {
+      const [a, b, c] = sorted(ids.slice(i, i + 3)).map(typeOf);
+      const chow = c < 27 && a % 9 <= 6 && b === a + 1 && c === a + 2;
+      if ((a === b && b === c) || chow) {
+        sets.push(i);
+        i += 2;
+      }
+    }
+    return sets;
+  }
+
+  return { CODES, typeOf, startHand, legalActions, pendingSeats, applyAction, botChoice, setsIn };
 })();
 
 if (typeof module !== "undefined") module.exports = Mahjong;
