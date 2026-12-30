@@ -1,5 +1,7 @@
 # MahjongBench
 
+**[Play it in your browser](https://mahjong-lab.vercel.app)**: you against three bots.
+
 An experimental platform for comparing AI models through four-player Mahjong, using the [basic general rules](MAHJONG_GENERAL_BASIC.md). No scoring, betting or kongs.
 
 **Status:** the basic engine, two baseline bots, simulation, export and replay checks are built (milestones M1 to M4). No AI models are connected yet. See [BASELINE.md](BASELINE.md) for results.
